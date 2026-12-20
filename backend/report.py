@@ -43,6 +43,14 @@ def pdf(c):
         line(i["reason"],True)
         for r in c["items"]:
             if r["id"] in (i["a"],i["b"]):line(r["id"]+" "+r["text"])
+    line("Scenario analysis / automated hypotheses only",True)
+    if not c["scenarios"]:line("No competing sourced observations extracted.")
+    for h in c["scenarios"]:
+        line(h["title"],True)
+        line(h["explanation"])
+        line("Support "+", ".join(h["support"])+" | Contrary "+", ".join(h["contrary"]))
+        line(h["uncertainty"])
+        for gap in h["gaps"]:line(gap)
     line("Review checklist",True)
     for t in c["tasks"]:line(("Reviewed: " if t in c["done"] else "Pending: ")+t)
     line("Notes and audit history",True)

@@ -6,8 +6,8 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import type {Item} from './data'
 
 type V=[number,number,number]
-const points:V[]=[[-1.14,.58,.05],[0,.58,.45],[1.17,.58,.07],[-2.7,.05,1.12],[2.78,.04,-2.35]]
-type Props={mode:string,rows:Item[],selected?:Item,labels:boolean,select:(i:Item)=>void,zoom:number,step:React.MutableRefObject<string>}
+import Environment from './Environments'
+type Props={room:string,anchors:Record<number,number[]>,flag:(r:Item)=>string,mode:string,rows:Item[],selected?:Item,labels:boolean,select:(i:Item)=>void,zoom:number,step:React.MutableRefObject<string>}
 function surface(kind:string){
  const c=document.createElement('canvas');c.width=c.height=512
  const g=c.getContext('2d')!
@@ -80,7 +80,7 @@ function Interior({plan}:{plan:boolean}){
  <mesh position={[-2.97,.117,1.05]} rotation={[1.57,0,0]}><cylinderGeometry args={[.11,.09,.26,32,1,true]}/><meshStandardMaterial color="white" side={T.DoubleSide}/></mesh>
  </>
 }
-function Camera({mode,selected,rows,zoom,step,holder}:Props&{holder:React.RefObject<HTMLDivElement|null>}){
+function Camera({anchors,mode,selected,rows,zoom,step,holder}:Props&{holder:React.RefObject<HTMLDivElement|null>}){
  const {camera,gl,size}=useThree()
  const controls=useRef<OrbitControls|null>(null),keys=useRef(new Set<string>()),goal=useRef<V|null>(null)
  const old=useRef(zoom)
@@ -105,7 +105,7 @@ function Camera({mode,selected,rows,zoom,step,holder}:Props&{holder:React.RefObj
   co.addEventListener('start',()=>goal.current=null)
   return ()=>{co.dispose();clear();gl.domElement.removeEventListener('pointermove',drag);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',clear)}
  },[mode,camera,gl,size.width,size.height])
- useEffect(()=>{goal.current=selected?.spot?points[selected.spot-1]:null},[selected,mode])
+ useEffect(()=>{goal.current=selected?.spot?anchors[selected.spot].slice(2) as V:null},[selected,mode])
  useEffect(()=>{
   if(mode==='Walk'){camera.zoom=Math.max(.5,Math.min(3,1+zoom*.15));camera.updateProjectionMatrix()}
   else if(controls.current){const t=controls.current.target;camera.position.sub(t).multiplyScalar(Math.pow(.82,zoom-old.current)).add(t)}
@@ -132,7 +132,7 @@ function Camera({mode,selected,rows,zoom,step,holder}:Props&{holder:React.RefObj
   co.update()
   rows.forEach((r,i)=>{
    const el=holder.current?.children[i] as HTMLElement;if(!el)return
-   const p=new T.Vector3(...points[r.spot-1]);p.y+=.14;p.project(camera)
+   const p=new T.Vector3(...anchors[r.spot].slice(2) as V);p.y+=.14;p.project(camera)
    el.style.display=p.z<1&&p.z>-1?'block':'none'
    el.style.left=(1+p.x)*size.width/2+'px';el.style.top=(1-p.y)*size.height/2+'px'
   })
@@ -141,6 +141,6 @@ function Camera({mode,selected,rows,zoom,step,holder}:Props&{holder:React.RefObj
 }
 export default function Room(props:Props){
  const holder=useRef<HTMLDivElement>(null)
- return <><Canvas shadows dpr={[1,1.5]} camera={{fov:52,near:.04,far:80}}><color attach="background" args={['#192025']}/><Camera {...props} holder={holder}/><Interior plan={props.mode==='Plan'}/></Canvas>
- <div ref={holder}>{props.rows.map(r=><button key={r.id} className={'marker '+(r===props.selected?'picked':'')} aria-label={r.title} onClick={()=>props.select(r)}>{r.spot}{props.labels&&<span>{r.title}</span>}</button>)}</div></>
+ return <><Canvas shadows dpr={[1,1.5]} camera={{fov:52,near:.04,far:80}}><color attach="background" args={['#192025']}/><Camera {...props} holder={holder}/>{props.room==='loft'?<Interior plan={props.mode==='Plan'}/>:<Environment room={props.room}/>}</Canvas>
+ <div ref={holder}>{props.rows.map(r=><button key={r.id} className={'marker '+props.flag(r)+' '+(r===props.selected?'picked':'')} aria-label={r.title} onClick={()=>props.select(r)}>{r.spot}{props.labels&&<span>{r.title}</span>}</button>)}</div></>
 }

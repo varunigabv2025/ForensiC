@@ -8,7 +8,6 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field,ConfigDict
 from PIL import Image
 from .analysis import review,ask
-from .seed import initial
 from .report import pdf
 
 app=FastAPI(title="ClueGraph · synthetic training")
@@ -34,8 +33,11 @@ def store():
             if pg: db.execute("CREATE EXTENSION IF NOT EXISTS vector")
             db.execute("CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY, body TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS files(k TEXT PRIMARY KEY, data TEXT NOT NULL)")
-            if not db.execute("SELECT 1 FROM cases LIMIT 1").fetchone():
-                for c in initial(): save(db,c)
+            from .scenes import migrate
+            db.execute("CREATE TABLE IF NOT EXISTS upgrades(name TEXT PRIMARY KEY)")
+            if not db.execute("SELECT 1 FROM upgrades WHERE name='scene-anchors'").fetchone():
+                migrate(db,save)
+                db.execute("INSERT INTO upgrades VALUES('scene-anchors')")
             yield db
             db.commit()
         finally: db.close()
@@ -96,6 +98,16 @@ class Form(BaseModel):
     category:str="Training"
     summary:str=Field(default="",max_length=1500)
 
+class NewCase(Form):
+    room:Literal["loft","gallery","lab"]="loft"
+
+class Placement(BaseModel):
+    x:float=Field(ge=0,le=100)
+    y:float=Field(ge=0,le=100)
+    wx:float=Field(ge=-4,le=4)
+    height:float=Field(ge=0,le=3)
+    z:float=Field(ge=-3.5,le=3.5)
+
 class Evidence(Form):
     kind:Literal["Photograph","Document","Object","Statement","Location","Lab report"]
     text:str=Field(default="",max_length=16000)
@@ -104,10 +116,10 @@ class Evidence(Form):
     place:str=""
     source:str=""
     tags:str=""
-    spot:int=Field(default=0,ge=0,le=5)
+    spot:int=Field(default=0,ge=0)
 
 class Change(BaseModel):
-    action:Literal["note","status","verify","link","task"]
+    action:Literal["details","note","status","verify","link","task"]
     value:str=Field(min_length=1,max_length=1500)
     a:str=""
     b:str=""
@@ -130,12 +142,12 @@ def expand(c,role):
 @app.get("/api/cases")
 def listing(role=Depends(auth)):
     with store() as db:
-        return [{k:c[k] for k in ("id","title","category","status")} for c in map(lambda x:json.loads(x[0]),db.execute("SELECT body FROM cases"))]
+        return [{k:c[k] for k in ("id","title","category","status","room")} for c in map(lambda x:json.loads(x[0]),db.execute("SELECT body FROM cases"))]
 
 @app.post("/api/cases")
-def create(body:Form,role=Depends(write)):
+def create(body:NewCase,role=Depends(write)):
     with store() as db:
-        c=dict(body.model_dump(),id="CG-"+secrets.token_hex(4).upper(),items=[],notes=[],history=[],links={},done=[],status="Open")
+        c=dict(body.model_dump(),anchors={},id="CG-"+secrets.token_hex(4).upper(),items=[],notes=[],history=[],links={},done=[],status="Open")
         audit(c,"Created training case")
         save(db,c)
         return c["id"]
@@ -144,6 +156,17 @@ def create(body:Form,role=Depends(write)):
 def read(cid:str,role=Depends(auth)):
     with store() as db:return expand(get(db,cid),role)
 
+@app.put("/api/cases/{cid}/markers/{eid}")
+def place(cid:str,eid:str,body:Placement,role=Depends(write)):
+    with store() as db:
+        c=get(db,cid)
+        r=find(c,eid)
+        if not r["spot"]:r["spot"]=max(map(int,c["anchors"]),default=0)+1
+        c["anchors"][str(r["spot"])]=list(body.model_dump().values())
+        audit(c,f'{eid} · Positioned marker {r["spot"]} at {c["anchors"][str(r["spot"])]}')
+        save(db,c)
+        return expand(c,role)
+
 @app.patch("/api/cases/{cid}")
 def change(cid:str,body:Change,role=Depends(write)):
     with store() as db:
@@ -151,7 +174,10 @@ def change(cid:str,body:Change,role=Depends(write)):
         a,b,v=body.a,body.b,body.value.strip()
         bad=HTTPException(422,"Check the requested change or source")
         if not v:raise bad
-        if body.action=="note":c["notes"].append(v)
+        if body.action=="details":
+            if not body.label.strip() or not body.why.strip():raise bad
+            c.update(title=body.label.strip(),category=body.why.strip(),summary=v)
+        elif body.action=="note":c["notes"].append(v)
         elif body.action=="task":
             if v not in review(c)["tasks"]:raise bad
             if v in c["done"]:c["done"].remove(v)
@@ -199,6 +225,7 @@ def validate(file):
 def register(cid:str,body:Evidence,role=Depends(write)):
     with store() as db:
         c=get(db,cid)
+        if body.spot and str(body.spot) not in c["anchors"]:raise HTTPException(422,"Unknown anchor")
         item=body.model_dump(mode="json",exclude={"category","summary"})
         item.update(id=f'EV-{len(c["items"])+1:03}',verified=False,date=item["date"] or "")
         c["items"].append(item)

@@ -33,6 +33,20 @@ Open [the workspace](http://127.0.0.1:8000/) or [interactive REST documentation]
 
 The local default is an **unauthenticated, single-user training sandbox** with SQLite storage in training.db. Keep it on loopback. Set CASE_DB to a new filename to start a fresh dataset. For role testing, export distinct TRAINING_PASSWORD and VIEWER_PASSWORD values of 12 or more characters in the server environment before starting it. The local server does not automatically load .env. Supplying TRAINING_PASSWORD disables anonymous access. Set LOCAL_DEMO=0 to require credentials.
 
+## Editable offline edition
+
+Run `python -m tools.portable` after installing the frontend and Python dependencies. Open ClueGraph.html directly in Chrome. The bundle includes the three synthetic exercises, images, 3D models, editor, scenario generator, graph and a small semantic vocabulary. It loads no remote scripts. The offline edition saves changes to browser local storage for that file. Moving the file, changing browser profiles or clearing storage can hide or delete changes. It does not synchronize with the API. Work with fictional material only. It has no access controls.
+
+Offline attachments are UTF-8 TXT up to 15 KB. Use Print / save review PDF for a printable text report with a relationship list. Use the API-backed build for database storage, roles, PDF and image imports, and PDF exports with a drawn graph.
+
+## Cases, scenarios and scene editing
+
+Use Cases to switch between Meridian Loft, Gallery transfer and Tidepool station or create a blank case with one of the three room templates. The header avatar opens case details, editing and status controls. Existing databases migrate on first use. Edited legacy cases retain their own records. The original one-record gallery fixture retains its register and receives the new gallery exercise if untouched.
+
+Choose the note icon in the scene toolbar to open Scene editor. Add a record, choose Place in scene, then click the photo. The editor estimates room coordinates from that click. Adjust X, Z and height before saving. The photo is illustrative and its camera is not calibrated. Records sharing one marker move together.
+
+Scenarios groups conflicting sourced values by object and attribute. Click a reading to see its supporting and opposing sources, gaps and limits. Show on scene highlights supporting anchors in teal and contrary anchors in orange. A two-color anchor has records on both sides. Unplaced records remain available through their citations. No scenario is generated without a competing sourced observation. No ranking represents guilt or probability.
+
 ## Five-minute walkthrough
 
 1. Open CG-0248, Meridian Loft. Select the yellow tent beside the laptop. Check its source, collection fields and connections. The photo strip also works without WebGL.
@@ -53,13 +67,15 @@ The local default is an **unauthenticated, single-user training sandbox** with S
 | Service | backend/app.py. FastAPI, Pydantic, SQLite by default, optional PostgreSQL. The single-process write lock serializes case updates. Files use case-qualified keys and sealed SHA-256 digests. |
 | Analysis | backend/analysis.py. Case-scoped extractive question answering, shared metadata, comparison rules and optional local models. |
 | Reporting | backend/report.py. PyMuPDF draws the network, timeline, inventory, comparisons, tasks and audit trail. |
-| Fixtures | backend/seed.py. Two invented cases. The five visible survey thumbnails are crops of the same synthetic image. |
+| Fixtures | backend/seed.py. Three invented cases. Survey thumbnails are illustrative crops of their room photo. |
 
 ## Retrieval and review
 
-The default mode ranks sourced passages by keyword overlap and quotes the highest-ranked passage with supporting excerpts. This is template-based extractive retrieval, with no free-form language model. Unsourced passages are excluded. Unsupported questions can return no match. A basic question filter declines attribution requests. It is not a comprehensive content classifier.
+The default mode ranks sourced passages by keyword overlap and cosine similarity of pooled MiniLM word vectors and quotes the highest-ranked passage with supporting excerpts. This is template-based extractive retrieval, with no free-form language model. Unsourced passages are excluded. Unsupported questions can return no match. A basic question filter declines attribution requests. It is not a comprehensive content classifier.
 
-The default comparison rules check overlapping titles or shared tags, ISO dates, selected English color and state words, simple location phrases and metadata. Add the same object tag to records that should be compared. All suggestions require human review. Similar wording, different observation times and unrelated objects can produce false positives. A missing flag proves nothing.
+The English extractor normalizes synonyms and identifies object mentions and reference codes such as M-47. It compares single-valued dates, counts, temperatures in Celsius, colors, locations and states, with limited negation handling. It avoids assigning attributes to ambiguous multi-object passages. Tags, entity overlap and matching metadata suggest graph edges. Reuse an explicit reference code in each passage for more precise comparisons. Source verification is a review status. It cannot make a claim true.
+
+The default semantic vocabulary contains 152 tokens encoded with all-MiniLM-L6-v2 and rounded to integers. Regenerate it with python -m tools.embeddings in the ML environment. Unknown words contribute to lexical search only. The portable JS implementation mirrors a subset of the Python rules. Full sentence embeddings, spaCy and NLI require the API configuration below. Hypotheses are generated by conditional templates over extracted values. They are not LLM predictions. All suggestions require human review. Similar wording, different observation times and unrelated objects can produce false positives. A missing flag proves nothing.
 
 To enable MiniLM only, install sentence-transformers and set SEMANTIC=1. To enable the full optional pipeline in an activated environment, run the following commands and set NEURAL=1 before restarting the API.
 
@@ -92,9 +108,10 @@ The case prefix below is /api/cases/{cid}. Evidence IDs are local to each case. 
 | Method and path | Request or output |
 | --- | --- |
 | POST /api/login, POST /api/logout | JSON password on login, then cookie session |
-| GET /api/cases, POST /api/cases | List cases or create with title, category and summary |
+| GET /api/cases, POST /api/cases | List cases or create with title, category, summary and room (loft, gallery, lab) |
 | GET case prefix | Case, records, computed edges, issues, tasks, notes and history |
-| PATCH case prefix | action and value for status, task, note, verify or link. Verify requires a. Link requires a, b, label and why. |
+| PATCH case prefix | action and value for details (label is title, why is category and value is summary), status, task, note, verify or link. Verify requires a. Link requires a, b, label and why. |
+| PUT /markers/{eid} under case | x and y in percent, wx from -4 to 4, height from 0 to 3, z from -3.5 to 3.5. Allocate or move a shared marker. |
 | POST /evidence under case | title, kind, text, source, place, collector, tags, optional ISO date and spot |
 | PUT /evidence/{eid} under case | Evidence payload. Updates source, location, date, collector and tags. Changes reopen verification. |
 | POST /{eid}/file, GET /{eid}/file under case | Register a multipart file once, then download with a stored-byte hash check |
@@ -110,15 +127,18 @@ After building the frontend, use the same Python environment as the service.
 
 ```sh
 python -m playwright install chromium
+python -m tools.portable
 python -m pytest -q
 npm test
 ```
 
-The browser tests route Chromium requests to FastAPI TestClient with temporary databases. They check desktop and narrow viewport workflows, including PDF bytes. Run a separate live server smoke test for network, cookie, proxy and container behavior. Tests assume the default model settings.
+For full MiniLM retrieval, run python -m tools.evaluate after installing the optional ML dependencies. It checks the top result against three paraphrases in evaluation/retrieval.json using in-memory embeddings.
+
+The eight evaluation fixtures in evaluation/cases.json specify expected zero-based relationship pairs and attribute conflicts, including negative controls. These small examples test behavior and do not establish real-world accuracy. The portable workflow test runs directly against the generated file. The other browser tests route Chromium requests to FastAPI TestClient with temporary databases. They check desktop and narrow viewport workflows, including PDF bytes. Run a separate live server smoke test for network, cookie, proxy and container behavior. Tests assume the default model settings.
 
 ## Limits
 
-- The photo is the high-detail overview. The 3D room is stylized, has no furniture collision physics and is not metrically calibrated. Cases without a survey use the room only as an unmarked reference. Scene annotations use five fixed anchors. There is no room editor.
+- The photo is the high-detail overview. The 3D room is stylized, has no furniture collision physics and is not metrically calibrated. Cases without a survey use the room only as an unmarked reference. Scene editing covers markers and records. It does not change the room geometry.
 - Shared role passwords are for training. There are no per-user identities, per-case membership lists, tamper-proof custody logs, immutable backups or encrypted evidence vault. Both roles can read every training case. Case separation scopes queries, attachments, graph results and retrieval.
 - Small cases only. Graph density and pair comparisons grow quadratically, document extraction runs in process, and original files are base64 encoded in SQL. The report uses built-in Latin fonts. It can crowd large graphs and omit unsupported glyphs.
 - Independent validation, access control review, evidence-handling procedures and legal review are required before considering any real-world use.

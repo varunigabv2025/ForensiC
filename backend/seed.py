@@ -13,5 +13,5 @@ def initial():
     item("Handover account","Statement","I logged a black drive on 2026-05-13 in the hallway.","Hallway","Interview C / 06","archive drive",False,"2026-05-13")
     item("Surface sample","Lab report","The sample envelope refers to the mug. The control sheet is absent.","Window bay","Lab D / 07","mug",False,"")
     case["links"]["EV-001|EV-002"]=dict(a="EV-001",b="EV-002",label="Photographed together",why="Survey A frames 01 and 02 show both devices on the table.",status="Verified")
-    second=dict(case,id="CG-0247",title="Gallery transfer",category="Inventory check",summary="Check a fictional gallery handover.",status="Open",links={},items=[dict(case["items"][2],id="EV-001",title="Shipping register",text="Packing list records two crates.",place="Gallery",tags="crates",spot=0,photo=False,source="Gallery log")])
-    return [case,second]
+    from .scenes import prepare,additional
+    return [prepare(case),*additional()]

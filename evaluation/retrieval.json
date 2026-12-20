@@ -1,0 +1,17 @@
+[
+  {
+    "case": "CG-0248",
+    "query": "cellular device",
+    "target": "EV-002"
+  },
+  {
+    "case": "CG-0247",
+    "query": "artwork on a pedestal",
+    "target": "EV-003"
+  },
+  {
+    "case": "CG-0249",
+    "query": "how warm did the instrument measure",
+    "target": "EV-003"
+  }
+]

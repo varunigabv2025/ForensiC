@@ -1,6 +1,9 @@
 """Case-local suggestions. All outputs are leads for manual inspection."""
 import re, os, itertools
 from functools import lru_cache
+from .retrieval import similarity
+from .language import extract,compare,normalize
+from .hypotheses import alternatives
 
 NEURAL = os.getenv("NEURAL") == "1"
 
@@ -28,13 +31,9 @@ def entities(r):
         names.update(e.text.lower() for e in models()[0](r["text"]).ents if e.label_ in ("PERSON","ORG","GPE","FAC","PRODUCT"))
     return names
 
-def facts(s):
-    patterns={"Date":r"\b\d{4}-\d\d-\d\d\b","Description":r"\b(?:red|black|white|blue|brown|green|silver|gold|open|closed|locked|unlocked)\b",
-              "Location":r"\b(?:on|in|at|near|by|location:)\s+(?:the )?([a-z ]{2,35})(?=[.,;!]|$)"}
-    return {k:{x.lower().strip() for x in re.findall(p,s,re.I)} for k,p in patterns.items()}
-
 def review(c):
     rows=c["items"]
+    parsed={r["id"]:extract(r["text"]) for r in rows}
     names={r["id"]:entities(r) for r in rows}
     links=dict(c["links"])
     issues=[]
@@ -47,24 +46,24 @@ def review(c):
     for a,b in itertools.combinations(rows,2):
         x,y=a["id"],b["id"]
         key="|".join(sorted([x,y]))
-        shared=names[x]&names[y]
+        mentions,differences=compare(parsed[x],parsed[y])
+        shared=(names[x]&names[y])|set(mentions)
         reasons=["Shared entity: "+v for v in sorted(shared)]
         reasons += [f"Same {k}: {a[k]}" for k in ("source","place","date") if a[k] and a[k].lower()==b[k].lower()]
         if reasons and key not in links:
             links[key]=dict(a=x,b=y,label=reasons[0],why=" · ".join(reasons),status="Suggested")
         if not shared and not (words(a["title"])&words(b["title"])): continue
-        fa,fb=facts(a["text"]),facts(b["text"])
-        diff=[k for k in fa if fa[k] and fb[k] and fa[k].isdisjoint(fb[k])]
-        if a["date"] and b["date"] and a["date"]!=b["date"]: diff.append("Record date")
-        if a["place"] and b["place"] and a["place"].lower()!=b["place"].lower(): diff.append("Recorded location")
+        diff=[f["entity"]+" / "+f["attribute"] for f in differences]
+
+
         if NEURAL and a["text"] and b["text"]:
             result=models()[2](dict(text=a["text"],text_pair=b["text"]),truncation=True,max_length=512)
             if isinstance(result,list): result=result[0]
             if result["label"].lower()=="contradiction" and result["score"]>=.75: diff.append("NLI suggestion")
         if diff:
-            issues.append(dict(a=x,b=y,reason=", ".join(diff)))
+            issues.append(dict(a=x,b=y,differences=differences,reason=", ".join(diff)))
             tasks.append(f"{x} / {y} · Compare "+", ".join(diff))
-    return dict(edges=list(links.values()),issues=issues,tasks=tasks,engine="spaCy + MiniLM + NLI" if NEURAL else "MiniLM + pattern rules" if SEMANTIC else "Keyword retrieval + pattern rules")
+    return dict(scenarios=alternatives(rows,issues,tasks),edges=list(links.values()),issues=issues,tasks=tasks,engine="spaCy + MiniLM + NLI" if NEURAL else "MiniLM + pattern rules" if SEMANTIC else "MiniLM vocabulary + entity and attribute rules")
 
 def ask(c,q,db):
     if re.search(r"guilt|culprit|perpetrator|suspect|accus|blame|who\b|committ|responsible|liar|lying|stole|thief|criminal|murder|did .+ do it",q,re.I):
@@ -75,7 +74,11 @@ def ask(c,q,db):
         for part in re.split(r'(?<=[.!?])\s+|\n+',r["text"]):
             for i in range(0,len(part),500):
                 passages.append(dict(id=r["id"],source=r["source"],excerpt=part[i:i+500],title=r["title"],verified=r["verified"]))
-    scores=[len(words(q)&words(" ".join([p["id"],p["excerpt"],p["title"],p["source"]]))) for p in passages]
+    scores=[len(words(normalize(q))&words(normalize(" ".join([p["id"],p["excerpt"],p["title"],p["source"]])))) for p in passages]
+    if not SEMANTIC:
+        for i,p in enumerate(passages):
+            sim=similarity(q,p["title"]+" "+p["excerpt"])
+            if sim>.61:scores[i]+=sim
     if SEMANTIC and passages:
         vectors=encoder().encode([q]+[p["excerpt"] for p in passages],normalize_embeddings=True)
         if os.getenv("DATABASE_URL"):
