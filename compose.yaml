@@ -1,0 +1,46 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?set PG_PASSWORD}
+      POSTGRES_DB: training
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d training"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  graph:
+    image: neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO_PASSWORD:?set NEO_PASSWORD}
+    volumes:
+      - neo:/data
+    healthcheck:
+      test: ["CMD-SHELL","wget -q -O /dev/null http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+  web:
+    build:
+      context: .
+      args:
+        WITH_ML: ${NEURAL:-0}
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      NEURAL: ${NEURAL:-0}
+      DATABASE_URL: postgresql://postgres:${PG_PASSWORD}@db:5432/training
+      NEO_URI: bolt://graph:7687
+      NEO_PASSWORD: ${NEO_PASSWORD}
+      TRAINING_PASSWORD: ${TRAINING_PASSWORD:?set TRAINING_PASSWORD}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?set VIEWER_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+      graph:
+        condition: service_healthy
+volumes:
+  postgres:
+  neo:

@@ -1,0 +1,178 @@
+[
+  {
+    "case": "Locker inspection",
+    "documents": [
+      "Locker K-72 was locked.",
+      "During intake K-72 was open.",
+      "The floor was white."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "state"
+      ]
+    ]
+  },
+  {
+    "case": "Seaport tally",
+    "documents": [
+      "P-62 carried two crates.",
+      "Three boxes were listed for P-62.",
+      "Delivery P-62 included 2 crates."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "quantity"
+      ],
+      [
+        1,
+        2,
+        "quantity"
+      ]
+    ]
+  },
+  {
+    "case": "Window comparison",
+    "documents": [
+      "The window was not open.",
+      "The window was closed.",
+      "The door was open."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": []
+  },
+  {
+    "case": "Document sleeve",
+    "documents": [
+      "A blue envelope was in the locker.",
+      "A green envelope was in the locker.",
+      "The parcel was present."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": [],
+    "note": "Ambiguous multi-object clauses are excluded from attribute decisions."
+  },
+  {
+    "case": "Storage readings",
+    "documents": [
+      "Unit T-12 logged 6 C.",
+      "The reading of T-12 was 9 C.",
+      "Station T-33 recorded 2 C."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "temperature"
+      ]
+    ]
+  },
+  {
+    "case": "Parcel review",
+    "documents": [
+      "The parcel was red.",
+      "The package was green.",
+      "The package was possibly black."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        2
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "color"
+      ]
+    ]
+  },
+  {
+    "case": "Phone review",
+    "documents": [
+      "The handset was in the lobby.",
+      "The phone was in the office."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "location"
+      ]
+    ]
+  },
+  {
+    "case": "Date review",
+    "documents": [
+      "Receipt Z-88 lists 2026-05-01.",
+      "Receipt Z-88 lists 2026-05-02."
+    ],
+    "linked": [
+      [
+        0,
+        1
+      ]
+    ],
+    "conflicts": [
+      [
+        0,
+        1,
+        "date"
+      ]
+    ]
+  }
+]
